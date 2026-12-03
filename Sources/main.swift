@@ -622,9 +622,46 @@ final class ClickHostView: HostView {
     override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
 }
 
+/// Qué espacio (escritorio normal o app a pantalla completa) enseña cada pantalla.
+/// Usa CGSCopyManagedDisplaySpaces, la función que macOS usa para Mission Control.
+/// No es pública, así que se busca en tiempo de ejecución: si algún día falta, devuelve nil
+/// y Copito vuelve a mirar el tamaño de las ventanas.
+enum SpaceInfo {
+    private typealias MainConnection = @convention(c) () -> Int32
+    private typealias CopySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+    private static let handle = dlopen(nil, RTLD_NOW)
+    private static let mainConnection: MainConnection? = {
+        guard let sym = dlsym(handle, "CGSMainConnectionID") else { return nil }
+        return unsafeBitCast(sym, to: MainConnection.self)
+    }()
+    private static let copySpaces: CopySpaces? = {
+        guard let sym = dlsym(handle, "CGSCopyManagedDisplaySpaces") else { return nil }
+        return unsafeBitCast(sym, to: CopySpaces.self)
+    }()
+
+    static func fullscreenDisplays() -> Set<CGDirectDisplayID>? {
+        guard let conn = mainConnection, let copy = copySpaces,
+              let displays = copy(conn())?.takeRetainedValue() as? [[String: Any]] else { return nil }
+        var result: Set<CGDirectDisplayID> = []
+        for d in displays {
+            guard let current = d["Current Space"] as? [String: Any],
+                  (current["type"] as? Int) == 4 else { continue }
+            let id = d["Display Identifier"] as? String ?? ""
+            for screen in NSScreen.screens where id == "Main" || id == screen.uuidString {
+                result.insert(screen.displayID)
+            }
+        }
+        return result
+    }
+}
+
 extension NSScreen {
     var displayID: CGDirectDisplayID {
         (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+    var uuidString: String {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else { return "" }
+        return (CFUUIDCreateString(nil, uuid) as String?) ?? ""
     }
 }
 
@@ -5220,9 +5257,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Una ventana de capa normal que ocupa la pantalla entera, barra de menús incluida,
-    /// solo existe en un espacio a pantalla completa (o una presentación).
+    /// Pantallas que ahora enseñan un espacio a pantalla completa.
+    /// Primero se pregunta a macOS qué espacio hay en cada pantalla (tipo 4 = pantalla completa);
+    /// si esa función no existe, se mira si una ventana ocupa la pantalla entera
+    /// (o todo menos la franja de la muesca, en los Mac que la tienen).
     private func detectFullscreen() -> Set<CGDirectDisplayID> {
+        if let spaces = SpaceInfo.fullscreenDisplays() { return spaces }
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
               let primary = NSScreen.screens.first else { return [] }
         let me = Int(ProcessInfo.processInfo.processIdentifier)
@@ -5237,8 +5277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // Coordenadas de CoreGraphics: origen arriba a la izquierda de la pantalla principal.
                 let f = screen.frame
                 let top = primary.frame.maxY - f.maxY
-                if abs(cg.minX - f.minX) < 2, abs(cg.minY - top) < 2,
-                   abs(cg.width - f.width) < 2, abs(cg.height - f.height) < 2 {
+                let notch = screen.safeAreaInsets.top
+                let full = abs(cg.minY - top) < 2 && abs(cg.height - f.height) < 2
+                let belowNotch = notch > 0 && abs(cg.minY - (top + notch)) < 2 && abs(cg.height - (f.height - notch)) < 2
+                if abs(cg.minX - f.minX) < 2, abs(cg.width - f.width) < 2, full || belowNotch {
                     result.insert(screen.displayID)
                 }
             }
