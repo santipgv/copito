@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- Copito no longer sets its wallpaper on first launch; wallpapers are only applied when you choose one.
+- Copito's wallpapers are applied from a copy in Application Support, so deleting or reinstalling the app no longer leaves a grey desktop. Existing installs are moved over automatically, unless you already picked another wallpaper.
+- Your original wallpaper comes back at the end of the season.
+
+### Security
+- `Diagnose Copito.command` hides your custom message, wallpaper paths and home folder, so the diagnostics file is safe to share.
+
 ## [1.0.0] - 2026-12-03
 
 First versioned release.

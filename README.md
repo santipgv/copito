@@ -51,6 +51,10 @@ After the mischief, Copito walks in on his knuckles and sits at the bottom of th
 
 Each day the greeting becomes "Advent · day N". Click it for that day's surprise: a Christmas reading (King James Version) or a true, heartwarming Christmas story, sometimes with a visit or a shower of stars.
 
+## Wallpaper
+
+Copito never changes your wallpaper on its own. If you pick one of its wallpapers in the menu, it saves the one you had, keeps a copy in `~/Library/Application Support/Copito` (so deleting the app never leaves you with a grey desktop) and gives yours back at the end of the season or with "Restore Original Wallpaper".
+
 ## Season
 
 Copito snows from December 1 to January 6. The day after Epiphany everything thaws, snowmen melt into puddles and Copito sleeps until December 1. Trees are kept for next year. "Let It Snow Anyway" in the menu overrides this.

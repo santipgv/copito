@@ -8,7 +8,10 @@ LOG="diagnostics.txt"
   echo "== installed version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Copito.app/Contents/Info.plist 2>/dev/null || echo none) build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' /Applications/Copito.app/Contents/Info.plist 2>/dev/null)"
   echo "== Copito processes before:"; pgrep -lf Copito || echo "none"
   pkill -x Copito 2>/dev/null; sleep 1
-  echo "== preferences:"; defaults read com.santi.copito 2>&1
+  # Preferences without personal data: your message and wallpaper paths are hidden.
+  echo "== preferences (personal values hidden):"
+  defaults read com.santi.copito 2>&1 \
+    | sed -E 's/^( *(message|wallpaper|originalWallpaper) = ).*/\1"<hidden>";/'
   echo "== building:"
 } > "$LOG"
 bash build.sh >> "$LOG" 2>&1 || { echo "== BUILD FAILED" >> "$LOG"; exit 1; }
@@ -22,4 +25,6 @@ echo "== recent crash reports:" >> "$LOG"
 ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i copito | head -3 >> "$LOG"
 F=$(ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i copito | head -1)
 [ -n "$F" ] && head -80 ~/Library/Logs/DiagnosticReports/"$F" >> "$LOG"
-echo "Diagnostics saved to $(pwd)/$LOG"
+# Replace your home folder (it contains your user name) with ~ everywhere in the log.
+sed -i '' "s|$HOME|~|g" "$LOG" 2>/dev/null || true
+echo "Diagnostics saved to $(pwd)/$LOG (no personal data: you can share it)"
