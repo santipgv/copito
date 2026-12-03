@@ -1,0 +1,18 @@
+# Build output
+Copito.app/
+Copito.zip
+copito_update.zip
+build/
+dist/
+
+# Logs and local test output
+*.log
+diagnostico.txt
+diagnostics.txt
+tools/*.txt
+tools/captura.png
+
+# Old resource folder (renamed to Wallpapers)
+Resources/Fondos/
+
+.DS_Store
