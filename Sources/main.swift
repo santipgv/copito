@@ -622,6 +622,12 @@ final class ClickHostView: HostView {
     override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
 }
 
+extension NSScreen {
+    var displayID: CGDirectDisplayID {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+}
+
 final class OverlayWindow: NSWindow {
     let host: HostView
 
@@ -5046,9 +5052,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Fuera de temporada (de Reyes al 1 de diciembre) Copito duerme.
     private var seasonAsleep: Bool { !inSeason() && !Prefs.offSeasonOverride }
     /// ¿Debe nevar ahora mismo?
-    private var snowOn: Bool { Prefs.enabled && !seasonAsleep && !workPaused && !powerPaused && !coverPaused }
+    private var snowOn: Bool { Prefs.enabled && !seasonAsleep && !workPaused && !powerPaused && !coverPaused && !groundFullscreen }
     /// ¿Se esconde todo, nieve acumulada y jardín incluidos?
-    private var hideAll: Bool { workPaused || (seasonAsleep && !thawing) }
+    /// Pantallas que ahora mismo enseñan un espacio a pantalla completa (ahí no se pinta nada).
+    private var fullscreenDisplays: Set<CGDirectDisplayID> = []
+    /// ¿La pantalla del suelo (bolas, muñecos, regalos, Copito) está a pantalla completa?
+    private var groundFullscreen: Bool {
+        guard let screen = yard.groundRig?.screen ?? mainRig?.screen else { return false }
+        return fullscreenDisplays.contains(screen.displayID)
+    }
+    private var hideAll: Bool { workPaused || (seasonAsleep && !thawing) || groundFullscreen }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.registerDefaults()
@@ -5202,7 +5215,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if wasSuspended { DispatchQueue.main.async { self.maybeShowDailyNote() } }
         if wasSuspended { balls.layout(); yard.update(windows: piles.lastWindows, dt: 0) }
         let needed = snowOn || piles.hasSnow || Prefs.enabled
-        for r in rigs { if needed { r.show() } else { r.hide() } }
+        for r in rigs {
+            if needed && !fullscreenDisplays.contains(r.screen.displayID) { r.show() } else { r.hide() }
+        }
+    }
+
+    /// Una ventana de capa normal que ocupa la pantalla entera, barra de menús incluida,
+    /// solo existe en un espacio a pantalla completa (o una presentación).
+    private func detectFullscreen() -> Set<CGDirectDisplayID> {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+              let primary = NSScreen.screens.first else { return [] }
+        let me = Int(ProcessInfo.processInfo.processIdentifier)
+        var result: Set<CGDirectDisplayID> = []
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowOwnerPID as String] as? Int) != me,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.5,
+                  let bd = w[kCGWindowBounds as String] as? NSDictionary,
+                  let cg = CGRect(dictionaryRepresentation: bd as CFDictionary) else { continue }
+            for screen in NSScreen.screens {
+                // Coordenadas de CoreGraphics: origen arriba a la izquierda de la pantalla principal.
+                let f = screen.frame
+                let top = primary.frame.maxY - f.maxY
+                if abs(cg.minX - f.minX) < 2, abs(cg.minY - top) < 2,
+                   abs(cg.width - f.width) < 2, abs(cg.height - f.height) < 2 {
+                    result.insert(screen.displayID)
+                }
+            }
+        }
+        return result
+    }
+
+    /// Al cambiar de escritorio (o de app): esconder lo que no pinta nada en un espacio a pantalla completa.
+    @objc private func spaceChanged() {
+        updateFullscreen()
+        // La lista de ventanas a veces tarda un instante en ponerse al día tras el deslizamiento.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.updateFullscreen() }
+    }
+
+    private func updateFullscreen() {
+        let now = detectFullscreen()
+        guard now != fullscreenDisplays else { return }
+        dlog("pantalla completa en \(now.count) pantalla(s)")
+        fullscreenDisplays = now
+        applyVisibility()
+        refresh()
     }
 
     /// Cuánto nieva según ajustes, batería, reposo y si la nieve se ve.
@@ -5819,6 +5876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let power = Prefs.batterySaver && isOnBattery() && (batteryLevel() ?? 1) < 0.2
         let cover = desktopCovered()
+        updateFullscreen()
         guard work != workPaused || power != powerPaused || cover != coverPaused else { return }
         dlog("pausas work=\(work) power=\(power) cover=\(cover)")
         workPaused = work
@@ -6084,6 +6142,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         nc.addObserver(self, selector: #selector(stateChanged), name: powerChangedNotification, object: nil)
 
         let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         ws.addObserver(self, selector: #selector(screensSlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
         ws.addObserver(self, selector: #selector(screensWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
         ws.addObserver(self, selector: #selector(screensSlept), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)

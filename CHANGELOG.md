@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- Ground snow, Dock snow, snowballs, presents, snowmen, trees and Copito no longer show on top of apps in full screen. Copito hides them as soon as you swipe to a full-screen space and brings them back when you return to the desktop; with several displays, only the full-screen one is cleared.
+
 ## [1.0.0] - 2026-12-03
 
 First versioned release.
