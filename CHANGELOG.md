@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- The Three Kings now ride by to a cheerful villancico (flute, tambourine, zambomba and camel bells) instead of the old bells loop. Original melody in the style of Spanish carols.
+
 ## [1.0.0] - 2026-12-03
 
 First versioned release.
