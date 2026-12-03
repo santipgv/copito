@@ -51,6 +51,10 @@ Después, Copito entra andando sobre los nudillos y se sienta abajo en el escrit
 
 Cada día el saludo pasa a ser "Adviento · día N". Al hacer clic aparece la sorpresa del día: una lectura navideña (Reina-Valera 1909) o una historia real y bonita de la Navidad, a veces con visita o lluvia de estrellas.
 
+## Fondo de pantalla
+
+Copito nunca cambia tu fondo de pantalla por su cuenta. Si eliges uno de sus fondos en el menú, guarda el que tenías, deja una copia en `~/Library/Application Support/Copito` (así, aunque borres la app, el escritorio no se queda en gris) y te devuelve el tuyo al acabar la temporada o con "Volver al fondo original".
+
 ## Temporada
 
 Copito nieva del 1 de diciembre al 6 de enero. El día después de Reyes todo se deshiela, los muñecos se derriten en charcos y Copito se duerme hasta el 1 de diciembre. Los árboles se guardan para el año siguiente. Con "Que nieve igualmente" en el menú se puede saltar.

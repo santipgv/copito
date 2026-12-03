@@ -3841,25 +3841,78 @@ enum Wallpapers {
             .replacingOccurrences(of: "-", with: " ")
     }
 
+    /// Copia fuera de la app de los fondos que trae Copito: si alguien borra o reinstala
+    /// la app, el escritorio no se queda en gris apuntando a un archivo que ya no existe.
+    static var supportFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Copito/Wallpapers", isDirectory: true)
+    }
+
+    private static func isInsideApp(_ url: URL) -> Bool {
+        url.standardizedFileURL.path.hasPrefix(Bundle.main.bundleURL.standardizedFileURL.path + "/")
+    }
+
+    /// Los fondos de dentro de la app se usan desde su copia en Application Support.
+    private static func stableCopy(of url: URL) -> URL {
+        guard isInsideApp(url) else { return url }
+        let fm = FileManager.default
+        let dest = supportFolder.appendingPathComponent(url.lastPathComponent)
+        do {
+            try fm.createDirectory(at: supportFolder, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+            try fm.copyItem(at: url, to: dest)
+            return dest
+        } catch {
+            dlog("wallpaper copy failed: \(error)")
+            return url
+        }
+    }
+
+    /// true si el fondo puesto ahora es uno de Copito.
+    static var copitoWallpaperActive: Bool { !Prefs.wallpaper.isEmpty }
+
     /// Pone el fondo en todas las pantallas. La primera vez guarda el que había.
+    /// Solo se llama cuando el usuario elige un fondo: Copito nunca lo cambia por su cuenta.
     static func apply(_ url: URL) {
         if Prefs.originalWallpaper.isEmpty, let screen = NSScreen.main,
            let current = NSWorkspace.shared.desktopImageURL(for: screen) {
             Prefs.originalWallpaper = current.path
         }
+        let target = stableCopy(of: url)
         for screen in NSScreen.screens {
-            try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+            try? NSWorkspace.shared.setDesktopImageURL(target, for: screen, options: [:])
         }
-        Prefs.wallpaper = url.path
+        Prefs.wallpaper = target.path
     }
 
     static func restoreOriginal() {
         guard !Prefs.originalWallpaper.isEmpty else { return }
         let url = URL(fileURLWithPath: Prefs.originalWallpaper)
-        for screen in NSScreen.screens {
-            try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+        if FileManager.default.fileExists(atPath: url.path) {
+            for screen in NSScreen.screens {
+                try? NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+            }
         }
         Prefs.wallpaper = ""
+    }
+
+    /// Versiones anteriores ponían el fondo directamente desde dentro de la app
+    /// (y la primera, desde la carpeta Fondos). Se pasa a la copia estable.
+    static func migrate() {
+        let path = Prefs.wallpaper
+        guard !path.isEmpty else { return }
+        let url = URL(fileURLWithPath: path)
+        // Si el usuario ya ha puesto otro fondo por su cuenta, no tocar nada.
+        if let screen = NSScreen.main, let current = NSWorkspace.shared.desktopImageURL(for: screen),
+           current.standardizedFileURL.path != url.standardizedFileURL.path {
+            Prefs.wallpaper = ""
+            return
+        }
+        let oldBundled = path.hasSuffix("Azul noche.png") || path.hasSuffix("Midnight Blue.png")
+        guard isInsideApp(url) || (oldBundled && !path.hasPrefix(supportFolder.path)) else { return }
+        guard let bundled = Bundle.main.url(forResource: "Midnight Blue", withExtension: "png", subdirectory: "Wallpapers") else { return }
+        let source = isInsideApp(url) && FileManager.default.fileExists(atPath: path) ? url : bundled
+        apply(source)
     }
 
     static func openFolder() {
@@ -5004,19 +5057,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.setActivationPolicy(.accessory)   // sin icono en el Dock
         setupStatusItem()
         observeSystem()
-        // La primera vez, fondo azul noche (se puede cambiar o volver al original en el menú).
-        if !Prefs.wallpaperInit {
-            Prefs.wallpaperInit = true
-            if let url = Bundle.main.url(forResource: "Midnight Blue", withExtension: "png", subdirectory: "Wallpapers") {
-                Wallpapers.apply(url)
-            }
-        }
-        // El fondo de la app cambió de carpeta (Fondos → Wallpapers): volver a ponerlo.
-        if !Prefs.wallpaper.isEmpty, !FileManager.default.fileExists(atPath: Prefs.wallpaper),
-           Prefs.wallpaper.hasSuffix("Azul noche.png"),
-           let url = Bundle.main.url(forResource: "Midnight Blue", withExtension: "png", subdirectory: "Wallpapers") {
-            Wallpapers.apply(url)
-        }
+        // El fondo de pantalla solo cambia si el usuario lo elige en el menú.
+        // Si una versión anterior lo puso desde dentro de la app, pasarlo a la copia estable.
+        Wallpapers.migrate()
         note.onClick = { [weak self] in self?.greetingClicked() }
         presents.onOpen = { [weak self] day in self?.openPresent(day) }
         presents.onReopen = { [weak self] day in self?.presentAdvent(day) }
@@ -5841,6 +5884,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyVisibility()
         refresh()
         note.show(L("¡Hasta el 1 de diciembre!", "See you on December 1!"), on: rig)
+        // Fin de temporada: si el fondo es de Copito, devolver el que había.
+        if Wallpapers.copitoWallpaperActive { Wallpapers.restoreOriginal() }
         piles.meltBoost = 14
         GroundSnow.meltBoost = 14
         // Los muñecos se derriten donde están; los árboles se guardan para el año que viene.
