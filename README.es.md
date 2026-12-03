@@ -2,6 +2,8 @@
 
 Nieve en el escritorio del Mac. Vive en la barra de menús, sin icono en el Dock, y gasta muy poca memoria y batería. La app sale en español si el Mac está en español, y en inglés en cualquier otro idioma.
 
+**[Descargar la última versión](https://github.com/santipgv/copito/releases/latest)** · [Instalar](#instalar) · [English](README.md)
+
 ## Lo que hace
 
 - **Nieve que cae** en tres profundidades, con ráfagas suaves de viento.
@@ -85,15 +87,26 @@ git push origin main --tags
 
 ## Instalar
 
-Doble clic en `Instalar Copito.command`. Compila la app, la copia a Aplicaciones y la abre. La primera vez, macOS puede pedir instalar las herramientas de desarrollo de Apple.
+No hace falta compilar nada.
 
-## Pasarla a otro Mac
+1. Descarga **Copito-x.y.z.zip** de la [última versión](https://github.com/santipgv/copito/releases/latest) (en "Assets"). No uses "Code → Download ZIP": eso es el código, no la app.
+2. Descomprímelo y arrastra **Copito** a **Aplicaciones**.
+3. Ábrelo. Copito aún no está firmado con cuenta de desarrollador de Apple, así que la primera vez macOS dice que no puede verificarlo y ofrece moverlo a la papelera. Pulsa **Hecho**, no "Mover a la papelera".
+4. Abre **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el final y pulsa **Abrir igualmente** junto a Copito. Confirma con tu contraseña. Solo se hace una vez.
+5. En el menú del copo, activa **Abrir al iniciar sesión**.
 
-1. Envía `Copito.zip` o `dist/Copito-<versión>.zip` (por AirDrop, por ejemplo) y descomprímela en Aplicaciones.
-2. No está firmada con cuenta de desarrollador, así que la primera vez macOS la bloquea. En ese Mac, abre Terminal y ejecuta:
-   `xattr -dr com.apple.quarantine /Applications/Copito.app`
-   (o Ajustes del Sistema → Privacidad y seguridad → "Abrir igualmente").
-3. En el menú del copo, activa "Abrir al iniciar sesión".
+En las versiones recientes de macOS el clic derecho → Abrir ya no se salta este aviso; el paso 4 es el camino.
+
+## Compilar desde el código (desarrolladores)
+
+`Install Copito.command` construye la app desde el código, la copia a Aplicaciones y la abre. Necesita las herramientas de desarrollo de Apple para la línea de comandos (`xcrun`, `swiftc`); si faltan, el script abre su instalador. Lo mismo en Terminal:
+
+```bash
+xcode-select --install   # una vez
+bash build.sh            # deja Copito.app, Copito.zip y dist/Copito-<versión>.zip
+```
+
+Cada versión publicada en GitHub lleva su zip automáticamente: al publicar una release (etiqueta `vX.Y.Z`) se ejecuta el flujo "Release", que compila la app en un Mac de GitHub y adjunta `Copito-X.Y.Z.zip`.
 
 ## Por qué gasta poco
 

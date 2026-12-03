@@ -1,0 +1,46 @@
+# Builds Copito on a Mac runner and attaches Copito-X.Y.Z.zip to the GitHub release.
+# Runs when a release is published (tag vX.Y.Z), or by hand from the Actions tab.
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach the zip to (e.g. v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Check out the tagged code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 0   # build number = number of commits
+
+      - name: Check VERSION matches the tag
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::VERSION is $VERSION but the tag is $TAG. Update VERSION (or use release.sh) before publishing."
+            exit 1
+          fi
+
+      - name: Build
+        run: bash build.sh
+
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          gh release upload "$TAG" "dist/Copito-$VERSION.zip" --clobber

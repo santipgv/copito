@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Copito's wallpapers are applied from a copy in Application Support, so deleting or reinstalling the app no longer leaves a grey desktop. Existing installs are moved over automatically, unless you already picked another wallpaper.
 - Your original wallpaper comes back at the end of the season.
 
+### Added
+- GitHub "Release" workflow: publishing a release builds the app on a Mac runner and attaches `Copito-X.Y.Z.zip`.
+- Install instructions for end users (download the release zip, "Open Anyway"); building from source is now a developer section.
+
 ### Security
 - `Diagnose Copito.command` hides your custom message, wallpaper paths and home folder, so the diagnostics file is safe to share.
 
