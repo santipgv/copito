@@ -5,14 +5,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-### Changed
-- Copito no longer sets its wallpaper on first launch; wallpapers are only applied when you choose one.
-- Copito's wallpapers are applied from a copy in Application Support, so deleting or reinstalling the app no longer leaves a grey desktop. Existing installs are moved over automatically, unless you already picked another wallpaper.
-- Your original wallpaper comes back at the end of the season.
-
-### Security
-- `Diagnose Copito.command` hides your custom message, wallpaper paths and home folder, so the diagnostics file is safe to share.
-
 ## [1.0.0] - 2026-12-03
 
 First versioned release.
@@ -27,6 +19,16 @@ First versioned release.
 - Visual settings panel reusable for other seasons; bilingual app (Spanish and English) with a language setting.
 - Pauses for calls, presentations, battery saving and a covered desktop; season from December 1 to January 6 with a thaw.
 - Versioning: `VERSION` file, build number and commit in the app, version in the panel header, menu and "About Copito", a bubble after updating, `release.sh` and this changelog.
+- GitHub "Release" workflow: publishing a release builds the app on a Mac runner and attaches `Copito-X.Y.Z.zip`.
+- Install instructions for end users (download the release zip, "Open Anyway"); building from source is now a developer section.
+
+### Changed
+- Copito no longer sets its wallpaper on first launch; wallpapers are only applied when you choose one.
+- Copito's wallpapers are applied from a copy in Application Support, so deleting or reinstalling the app no longer leaves a grey desktop. Existing installs are moved over automatically, unless you already picked another wallpaper.
+- Your original wallpaper comes back at the end of the season.
+
+### Security
+- `Diagnose Copito.command` hides your custom message, wallpaper paths and home folder, so the diagnostics file is safe to share.
 
 [Unreleased]: https://github.com/santipgv/copito/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/santipgv/copito/releases/tag/v1.0.0

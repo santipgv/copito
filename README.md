@@ -2,6 +2,8 @@
 
 Snow on your Mac desktop. It lives in the menu bar, with no Dock icon, and uses very little memory and battery.
 
+**[Download the latest version](https://github.com/santipgv/copito/releases/latest)** · [Install](#install) · [Español](README.es.md)
+
 ## What it does
 
 - **Falling snow** in three depths, with soft gusts of wind.
@@ -85,15 +87,26 @@ git push origin main --tags
 
 ## Install
 
-Double-click `Install Copito.command`. It builds the app, copies it to Applications and opens it. The first time, macOS may ask to install Apple's developer tools.
+You don't need to build anything.
 
-## Copy it to another Mac
+1. Download **Copito-x.y.z.zip** from the [latest release](https://github.com/santipgv/copito/releases/latest) (under "Assets"). Don't use "Code → Download ZIP": that is the source code, not the app.
+2. Unzip it and drag **Copito** into **Applications**.
+3. Open it. Copito isn't signed with an Apple developer account yet, so the first time macOS says it can't verify it and offers to move it to the Bin. Click **Done**, not "Move to Bin".
+4. Open **System Settings → Privacy & Security**, scroll to the bottom and click **Open Anyway** next to Copito. Confirm with your password. You only do this once.
+5. In the snowflake menu, turn on **Open at Login**.
 
-1. Send `Copito.zip` or `dist/Copito-<version>.zip` (by AirDrop, for example) and unzip it into Applications.
-2. It isn't signed with a developer account, so macOS blocks it the first time. On that Mac, open Terminal and run:
-   `xattr -dr com.apple.quarantine /Applications/Copito.app`
-   (or System Settings → Privacy & Security → "Open Anyway").
-3. In the snowflake menu, turn on "Open at Login".
+On recent macOS versions, right-click → Open no longer skips this warning; step 4 is the way.
+
+## Build from source (developers)
+
+`Install Copito.command` builds the app from the code, copies it to Applications and opens it. It needs Apple's command line developer tools (`xcrun`, `swiftc`); if they're missing, the script opens their installer. Equivalent in Terminal:
+
+```bash
+xcode-select --install   # once
+bash build.sh            # leaves Copito.app, Copito.zip and dist/Copito-<version>.zip
+```
+
+Each GitHub release gets its zip automatically: publishing a release (tag `vX.Y.Z`) runs the "Release" workflow, which builds the app on a Mac runner and attaches `Copito-X.Y.Z.zip`.
 
 ## Why it's light
 
