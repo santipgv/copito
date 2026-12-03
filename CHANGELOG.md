@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- The Three Kings now ride by to a cheerful villancico (flute, tambourine, zambomba and camel bells) instead of the old bells loop. Original melody in the style of Spanish carols.
+
 ### Fixed
 - Ground snow, Dock snow, snowballs, presents, snowmen, trees and Copito no longer show on top of apps in full screen. Copito hides them as soon as you swipe to a full-screen space and brings them back when you return to the desktop; with several displays, only the full-screen one is cleared.
 

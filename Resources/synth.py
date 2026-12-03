@@ -151,7 +151,7 @@ def fluff():
     t = t_(d)
     return lowpass(rng.standard_normal(len(t)), 1400) * np.exp(-t * 7) * np.minimum(1, t / 0.02)
 
-if __name__ == "__main__" and "--navidad" not in sys.argv:
+if __name__ == "__main__" and "--navidad" not in sys.argv and "--reyes" not in sys.argv:
     save("sleigh_bells", sleigh_bells(), loop=True)
     save("camel_bells", camel_bells(), loop=True)
     save("plow_engine", plow_engine(), loop=True)
@@ -255,3 +255,74 @@ if __name__ == "__main__" and "--navidad" in sys.argv:
     save("plow_engine", plow_sleigh(), loop=True)
     save("shake", fade(shake_snow(), 0.001, 0.15))
     print("navidad ok")
+
+# --- Reyes Magos (diciembre 2026): villancico de cabalgata en vez de cencerros sueltos.
+# Melodía propia, al estilo de los villancicos populares españoles (Sol mayor, 2/4),
+# con flauta, pandereta, zambomba y cascabeles de camello. Bucle de 16 tiempos.
+
+def flute(f, d):
+    """Flauta de villancico: tono casi puro, vibrato suave y un poco de soplo."""
+    t = t_(d)
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.2 * t) * np.minimum(1, t / 0.25)
+    ph = 2 * np.pi * f * np.cumsum(vib) / SR
+    y = np.sin(ph) + 0.28 * np.sin(2 * ph) + 0.09 * np.sin(3 * ph)
+    env = np.minimum(1, t / 0.03) * np.minimum(1, (d - t) / 0.06).clip(0) * (0.85 + 0.15 * np.exp(-t * 6))
+    breath = bandpass(rng.standard_normal(len(t)), f * 0.8, f * 3) * 0.05 * np.exp(-t * 10)
+    return (y * env + breath) * 0.5
+
+def pandereta(strong):
+    """Golpe de pandereta: sonajas metálicas y, en los tiempos fuertes, el parche."""
+    d = 0.35
+    t = t_(d)
+    jingle = np.zeros(len(t))
+    for _ in range(6 if strong else 3):
+        place(jingle, bell(rng.uniform(5200, 8200), 0.25, decay=22, partials=((1, 1), (1.47, 0.6), (2.1, 0.3))) * rng.uniform(0.2, 0.35),
+              rng.uniform(0, 0.02))
+    skin = lowpass(rng.standard_normal(len(t)), 900) * np.exp(-t * 40) * (0.5 if strong else 0)
+    return jingle * (1.0 if strong else 0.55) + skin
+
+def zambomba(d=0.42):
+    """Zambomba: el 'rum' grave y rasposo de la caña frotada."""
+    t = t_(d)
+    f = 72 + 6 * np.exp(-t * 8)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    tone = np.sin(ph) + 0.5 * np.sin(2 * ph) + 0.25 * np.sin(3 * ph)
+    rasp = lowpass(rng.standard_normal(len(t)), 400) * 0.6
+    env = np.minimum(1, t / 0.04) * np.exp(-t * 4.5)
+    return lowpass(tone + rasp, 500) * env * 0.6
+
+# (nota, tiempos). Dos frases de 8 tiempos: pregunta y respuesta.
+REYES_MELODY = [
+    ("g4", .5), ("b4", .5), ("d5", .5), ("d5", .5), ("e5", .5), ("d5", .5), ("b4", 1),
+    ("c5", .5), ("a4", .5), ("b4", .5), ("g4", .5), ("a4", 1.5), ("d4", .5),
+    ("g4", .5), ("b4", .5), ("d5", .5), ("d5", .5), ("e5", .5), ("g5", .5), ("d5", 1),
+    ("c5", .5), ("b4", .5), ("a4", .5), ("fs4", .5), ("g4", 2),
+]
+PITCH = {"d4": 293.66, "fs4": 369.99, "g4": 392.0, "a4": 440.0, "b4": 493.88, "c5": 523.25,
+         "d5": 587.33, "e5": 659.25, "g5": 783.99}
+
+def reyes_villancico(bpm=126):
+    beat = 60 / bpm
+    total = sum(b for _, b in REYES_MELODY)
+    d = total * beat
+    buf = np.zeros(int(SR * (d + 0.1)))
+    at = 0.0
+    for n, b in REYES_MELODY:
+        f = PITCH[n]
+        place(buf, flute(f, b * beat * 0.95), at)
+        place(buf, glock(f * 2, 0.9) * 0.10, at)          # brillo de glockenspiel una octava arriba
+        at += b * beat
+    k = 0
+    while k * beat / 2 < d - 0.01:                          # pandereta en corcheas, acento en el tiempo
+        place(buf, pandereta(k % 2 == 0) * 0.35, k * beat / 2)
+        k += 1
+    for i in range(int(total)):                             # zambomba en cada tiempo, más fuerte en el 1
+        place(buf, zambomba() * (0.55 if i % 2 == 0 else 0.3), i * beat)
+    for i in range(int(total // 2)):                        # cascabeles de los camellos, un paso por compás
+        place(buf, bell(rng.choice([1320, 1480, 1560]), 0.8, decay=4, partials=((1, 1), (2.76, 0.4), (5.4, 0.15))) * 0.12,
+              i * 2 * beat + beat * 0.5)
+    return buf[: int(SR * d) + int(SR * 0.08)]
+
+if __name__ == "__main__" and "--reyes" in sys.argv:
+    save("camel_bells", reyes_villancico(), loop=True)
+    print("reyes ok")
