@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Removed
+- Snow on top of the Dock: it never lined up well and got stuck. Copito no longer asks for Accessibility permission, which was only used for it. Snowmen and trees that were sitting on the Dock move down to the ground.
+
 ### Changed
 - The Three Kings now ride by to a cheerful villancico (flute, tambourine, zambomba and camel bells) instead of the old bells loop. Original melody in the style of Spanish carols.
 

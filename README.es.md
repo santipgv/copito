@@ -8,7 +8,7 @@ Nieve en el escritorio del Mac. Vive en la barra de menús, sin icono en el Dock
 
 - **Nieve que cae** en tres profundidades, con ráfagas suaves de viento.
 - **Cuaja** encima de las ventanas y de los widgets del escritorio, sigue las esquinas redondeadas y resbala al mover una ventana. Si cierras una ventana, su nieve cae.
-- **Nieve en el suelo** a lo largo del borde de abajo y sobre el Dock. Cuando se llena, pasa un quitanieves que hace bolas y las deja abajo a la izquierda.
+- **Nieve en el suelo** a lo largo del borde de abajo. Cuando se llena, pasa un quitanieves que hace bolas y las deja abajo a la izquierda.
 - **Escarcha** en las esquinas mientras nieva: se limpia pasando el ratón. **Carámbanos** bajo la barra de menús y en las ventanas: si tocas uno, se parte.
 - **El ratón sopla la nieve:** rápido levanta copos; despacio por el suelo deja un surco.
 - **Visitas navideñas:** Papá Noel, los Reyes Magos con su estrella, elfos por las ventanas y estrellas fugaces en las noches de las Gemínidas.

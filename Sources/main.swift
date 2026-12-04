@@ -2543,103 +2543,6 @@ enum DockLocator {
     }
 }
 
-/// El montón de nieve encima del Dock. Solo cuando el Dock se ve.
-final class DockSnow {
-    let layer = CAShapeLayer()
-    var amount: CGFloat = 0
-    let rig: ScreenRig
-    private(set) var frame: CGRect?      // marco del Dock (global) si está visible
-    private var drawnAmount: CGFloat = -1
-    private var drawnFrame: CGRect = .zero
-    private var shownByMouse = false
-    private let seed = CGFloat.random(in: 0...100)
-    static let maxH: CGFloat = 20
-
-    init(rig: ScreenRig) {
-        self.rig = rig
-        layer.fillColor = snowWhite
-        layer.shadowColor = snowShadow
-        layer.shadowOpacity = 0.3
-        layer.shadowRadius = 2
-        layer.shadowOffset = CGSize(width: 0, height: -1)
-        layer.contentsScale = rig.screen.backingScaleFactor
-        layer.opacity = 0
-        rig.front.host.root.addSublayer(layer)
-    }
-
-    func remove() { layer.removeFromSuperlayer() }
-
-    /// Altura en el punto u (0…1 a lo ancho del Dock): más alta en el centro.
-    func height(atUnit u: CGFloat) -> CGFloat {
-        guard let f = frame else { return 0 }
-        let x = u * f.width
-        var n = 0.75 + 0.15 * sin(x / 41 + seed) + 0.08 * sin(x / 13 + seed * 2)
-        n *= pow(max(0, sin(u * .pi)), 0.45)
-        return DockSnow.maxH * amount * n
-    }
-
-    /// Cada vuelta: dónde está el Dock y si se ve; crecer o derretirse.
-    func update(dt: CGFloat, snowing: Bool, rate: Float) {
-        guard DockLocator.atBottom else { setFrame(nil); return }
-        var f: CGRect?
-        if let exact = DockLocator.exactFrame() {
-            // Con permiso: oculto si está por debajo del borde de la pantalla.
-            f = exact.minY >= rig.frame.minY - 1 ? exact : nil
-        } else {
-            let est = DockLocator.estimatedFrame(on: rig.screen)
-            if !DockLocator.autohide {
-                f = est
-            } else {
-                // Sin permiso y con ocultación: aparece al llevar el ratón al borde de abajo.
-                let m = NSEvent.mouseLocation
-                if m.y <= rig.frame.minY + 2 && m.x > est.minX && m.x < est.maxX { shownByMouse = true }
-                if m.y > est.maxY + 30 || m.x < est.minX - 30 || m.x > est.maxX + 30 { shownByMouse = false }
-                f = shownByMouse ? est : nil
-            }
-        }
-        let g: CGFloat = snowing ? CGFloat(rate) / 220 : -1.0 / 600
-        amount = min(1, max(0, amount + g * dt))
-        setFrame(f)
-    }
-
-    private func setFrame(_ f: CGRect?) {
-        let wasVisible = frame != nil
-        frame = f
-        if (f != nil) != wasVisible {
-            let a = CABasicAnimation(keyPath: "opacity")
-            a.fromValue = layer.presentation()?.opacity ?? layer.opacity
-            a.toValue = f != nil ? 1 : 0
-            a.duration = f != nil ? 0.35 : 0.2
-            layer.opacity = f != nil ? 1 : 0
-            layer.add(a, forKey: "fade")
-        }
-        guard let f, abs(amount - drawnAmount) > 0.01 || f != drawnFrame else { return }
-        drawnAmount = amount
-        drawnFrame = f
-        let base = f.maxY - rig.frame.minY - 3
-        let x0 = f.minX - rig.frame.minX + 6, w = f.width - 12
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: x0, y: base))
-        var u: CGFloat = 0
-        while u <= 1 {
-            path.addLine(to: CGPoint(x: x0 + u * w, y: base + 2 + height(atUnit: u)))
-            u += 0.01
-        }
-        path.addLine(to: CGPoint(x: x0 + w, y: base))
-        path.closeSubpath()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.path = amount > 0.02 ? path : nil
-        layer.shadowPath = layer.path
-        CATransaction.commit()
-    }
-
-    /// Superficie del Dock en una x global (para apoyar bolas y muñecos).
-    func surfaceY(atX x: CGFloat) -> CGFloat? {
-        guard let f = frame, x > f.minX + 8, x < f.maxX - 8 else { return nil }
-        return f.maxY - 3 + height(atUnit: (x - f.minX) / f.width) * 0.8
-    }
-}
 
 // MARK: - Bolas de nieve
 
@@ -4548,7 +4451,6 @@ final class Yard {
     func rescale() { items.forEach { $0.applyScale() } }
     static let maxTrees = 12
     weak var piles: PileManager?
-    var dock: DockSnow?
     /// Identificador especial: "va encima del Dock".
     static let onDock = CGWindowID(UInt32.max)
     var groundRig: ScreenRig?
@@ -4625,14 +4527,6 @@ final class Yard {
     /// Al soltarlo: encima de la ventana más cercana bajo sus pies, o al suelo.
     private func place(_ item: YardItem) {
         let foot = item.bottomCenter
-        if let d = dock, let f = d.frame, let sy = d.surfaceY(atX: foot.x), abs(foot.y - sy) < 50 {
-            item.attachedTo = Yard.onDock
-            item.offsetX = foot.x - f.minX
-            item.setBottomCenter(CGPoint(x: foot.x, y: sy - 2), animate: true)
-            Sounds.shared.play("fluff", volume: 0.3)
-            save()
-            return
-        }
         let windows = piles?.lastWindows ?? visibleWindows()
         if let w = windows.first(where: { foot.x > $0.rect.minX + 12 && foot.x < $0.rect.maxX - 12
                                           && abs(foot.y - $0.rect.maxY) < 60 }) {
@@ -4655,14 +4549,12 @@ final class Yard {
         for item in items where !item.dragging {
             var host: Int? = nil   // índice de su ventana en el orden de delante a atrás
             if item.attachedTo == Yard.onDock {
-                // Encima del Dock: se ve cuando el Dock se ve.
-                if let d = dock, let f = d.frame, let sy = d.surfaceY(atX: f.minX + item.offsetX) {
-                    let target = CGPoint(x: f.minX + item.offsetX, y: sy - 2)
-                    if hypot(target.x - item.bottomCenter.x, target.y - item.bottomCenter.y) > 0.5 { item.setBottomCenter(target) }
-                    item.show()
-                } else {
-                    item.hide()
-                }
+                // Versiones anteriores dejaban muñecos y árboles encima de la nieve del Dock,
+                // que ya no existe: bajan al suelo.
+                item.attachedTo = nil
+                item.setBottomCenter(CGPoint(x: item.bottomCenter.x, y: groundY(atX: item.bottomCenter.x)), animate: true)
+                item.show()
+                save()
                 continue
             }
             if let id = item.attachedTo {
@@ -5095,7 +4987,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var ground: GroundSnow?
     /// Nieve del suelo en las demás pantallas (sin quitanieves: se queda en una capa fina).
     private var extraGrounds: [GroundSnow] = []
-    private var dockSnow: DockSnow?
     private let balls = SnowballPile()
     private var plowBusy = false
     private var lastGroundTick = CACurrentMediaTime()
@@ -5236,8 +5127,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ground = nil
         extraGrounds.forEach { $0.remove() }
         extraGrounds = []
-        dockSnow?.remove()
-        dockSnow = nil
         frost?.remove()
         frost = nil
         icicles?.remove()
@@ -5246,8 +5135,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             frost = Frost(rig: rig)
             // Los de la barra de menús quedaban sobre el fondo de pantalla: solo en ventanas.
             ground = GroundSnow(rig: rig)
-            dockSnow = DockSnow(rig: rig)
-            yard.dock = dockSnow
             balls.attach(to: rig)
             yard.groundRig = rig
             yard.allRigs = { [weak self] in self?.rigs ?? [] }
@@ -5465,7 +5352,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if snowing && g.amount >= 0.55 { continue }
             g.grow(dt: gdt, snowing: snowing, rate: currentRate)
         }
-        dockSnow?.update(dt: gdt, snowing: snowing, rate: currentRate)
         frost?.update(dt: gdt, snowing: snowing, intensity: Prefs.intensity)
         icicles?.update(dt: gdt, snowing: snowing, melting: thawing ? 12 : 1)
         yard.update(windows: piles.lastWindows, dt: gdt)
@@ -5553,7 +5439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let vis = rig.screen.visibleFrame
         let w = 64 * Prefs.artScale
         guard DockLocator.atBottom else { return vis.minX + vis.width * 0.42 }
-        let dock = dockSnow?.frame ?? DockLocator.estimatedFrame(on: rig.screen)
+        let dock = DockLocator.estimatedFrame(on: rig.screen)
         if dock.maxX + 24 + w < vis.maxX - 10 { return dock.maxX + 24 }
         if dock.minX - 24 - w > vis.minX + 380 { return dock.minX - 24 - w }
         return vis.maxX - w - 16
@@ -5562,7 +5448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// ¿Esta x de Copito queda debajo del Dock?
     private func mascotUnderDock(_ x: CGFloat, _ rig: ScreenRig) -> Bool {
         guard DockLocator.atBottom else { return false }
-        let dock = dockSnow?.frame ?? DockLocator.estimatedFrame(on: rig.screen)
+        let dock = DockLocator.estimatedFrame(on: rig.screen)
         return x + 64 * Prefs.artScale > dock.minX - 4 && x < dock.maxX + 4
     }
 
@@ -5621,7 +5507,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let vis = rig.screen.visibleFrame
         var blocked: [ClosedRange<CGFloat>] = []
         if DockLocator.atBottom {
-            let d = dockSnow?.frame ?? DockLocator.estimatedFrame(on: rig.screen)
+            let d = DockLocator.estimatedFrame(on: rig.screen)
             blocked.append((d.minX - 30)...(d.maxX + 30))
         }
         let mx = defaultMascotX(rig)
@@ -6156,7 +6042,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func plantIfOnSnow(at p: CGPoint) {
         guard let rig = groundSnow(at: p)?.rig, p.y < rig.frame.minY + 70,
               yard.trees < Yard.maxTrees, !windowCovers(p) else { return }
-        if let d = dockSnow?.frame, d.insetBy(dx: -6, dy: -6).contains(p) { return }
         // Que no caiga encima de otro árbol o muñeco.
         if yard.items.contains(where: { abs($0.window.frame.midX - p.x) < 40 && $0.attachedTo == nil }) { return }
         yard.add(.tree, atX: p.x, animated: true)
@@ -6185,18 +6070,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func clearYard() { yard.removeAll() }
 
-    /// Pide el permiso de Accesibilidad, que solo se usa para medir dónde está el Dock.
-    @objc private func askAccessibility() {
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = L("Nieve al milímetro sobre el Dock", "Snow that fits the Dock exactly")
-        alert.informativeText = L("Sin permisos, Copito calcula el tamaño del Dock por sus iconos y puede quedar un poco desajustado. Con el permiso de Accesibilidad lo mide exacto y sabe cuándo se esconde. Copito solo lo usa para eso: no lee nada de lo que escribes ni de tus apps.", "Without permission, Copito estimates the Dock's size from its icons, so the snow can be slightly off. With Accessibility permission it measures the Dock exactly and knows when it hides. Copito uses it only for that: it never reads what you type or anything in your apps.")
-        alert.addButton(withTitle: L("Dar permiso", "Allow"))
-        alert.addButton(withTitle: L("Ahora no", "Not now"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-    }
 
     @objc private func chooseWallpaper(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
@@ -6451,10 +6324,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             more.append(PanelMenuItem(title: L("Devolver los regalos a su sitio", "Put presents back"),
                                       run: { [unowned self] in self.resetPresents() }))
         }
-        if DockLocator.atBottom && !AXIsProcessTrusted() {
-            more.append(PanelMenuItem(title: L("Ajustar la nieve al Dock…", "Fit snow to the Dock…"), closesPanel: true,
-                                      run: { [unowned self] in self.askAccessibility() }))
-        }
         if seasonAsleep || Prefs.offSeasonOverride {
             more.append(PanelMenuItem(title: L("Nevar fuera de temporada", "Snow out of season"),
                                       checked: Prefs.offSeasonOverride,
@@ -6596,9 +6465,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        if DockLocator.atBottom && !AXIsProcessTrusted() {
-            menu.addItem(item(L("Ajustar la nieve al Dock al milímetro…", "Fit Snow to the Dock Exactly…"), #selector(askAccessibility)))
-        }
 
         let snd = item(L("Sonidos", "Sounds"), #selector(toggleSounds))
         snd.state = Prefs.sounds ? .on : .off

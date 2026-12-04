@@ -8,7 +8,7 @@ Snow on your Mac desktop. It lives in the menu bar, with no Dock icon, and uses 
 
 - **Falling snow** in three depths, with soft gusts of wind.
 - **Snow settles** on top of windows and desktop widgets, follows rounded corners and slides off when you move a window. Close a window and its snow falls.
-- **Ground snow** builds up along the bottom of the screen and on the Dock. When it fills up, a snowplow pushes it into snowballs that pile up in the bottom-left corner.
+- **Ground snow** builds up along the bottom of the screen. When it fills up, a snowplow pushes it into snowballs that pile up in the bottom-left corner.
 - **Frost** creeps into the screen corners while it snows; wipe it with the pointer. **Icicles** grow under the menu bar and on windows; touch one and it snaps.
 - **The pointer blows the snow:** move fast to kick up flakes, move slowly along the ground to leave a trail.
 - **Christmas visitors:** Santa, the Three Kings with their star, elves walking on windows, shooting stars on the Geminid nights.
