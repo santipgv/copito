@@ -4515,6 +4515,8 @@ final class Yard {
     /// Identificador especial: "va encima del Dock".
     static let onDock = CGWindowID(UInt32.max)
     var groundRig: ScreenRig?
+    /// Todas las pantallas: un muñeco o árbol llevado a otra pantalla se apoya en el suelo de esa.
+    var allRigs: () -> [ScreenRig] = { [] }
     var groundBaseY: () -> CGFloat = { 0 }
 
     var snowmen: Int { items.filter { $0.kind == .snowman }.count }
@@ -4524,6 +4526,14 @@ final class Yard {
     private var groundY: CGFloat {
         guard let rig = groundRig else { return 0 }
         return rig.frame.minY + groundBaseY() + 2
+    }
+
+    /// Suelo de la pantalla que hay debajo de esa x (con pantallas a distinta altura).
+    private func groundY(atX x: CGFloat) -> CGFloat {
+        if let r = allRigs().first(where: { x >= $0.frame.minX && x < $0.frame.maxX }) {
+            return r.frame.minY + groundBaseY() + 2
+        }
+        return groundY
     }
 
     private func wire(_ item: YardItem) {
@@ -4563,7 +4573,7 @@ final class Yard {
         let defaultX = kind == .snowman
             ? vis.minX + SnowballPile.size.width + 50 + CGFloat(sameKind) * 70
             : vis.maxX - 90 - CGFloat(sameKind) * 110
-        item.setBottomCenter(CGPoint(x: x ?? defaultX, y: groundY))
+        item.setBottomCenter(CGPoint(x: x ?? defaultX, y: groundY(atX: x ?? defaultX)))
         wire(item)
         items.append(item)
         item.window.orderFrontRegardless()
@@ -4595,7 +4605,7 @@ final class Yard {
             Sounds.shared.play("fluff", volume: 0.3)
         } else {
             item.attachedTo = nil
-            item.setBottomCenter(CGPoint(x: foot.x, y: groundY), animate: true)
+            item.setBottomCenter(CGPoint(x: foot.x, y: groundY(atX: foot.x)), animate: true)
             Sounds.shared.play("thud", volume: 0.35)
         }
         save()
@@ -4627,7 +4637,7 @@ final class Yard {
                     let d = hypot(target.x - cur.x, target.y - cur.y)
                     if d > 0.5 {
                         if d / max(dt, 1.0 / 60) > 1500 {
-                            item.tumble(to: CGPoint(x: cur.x, y: groundY))
+                            item.tumble(to: CGPoint(x: cur.x, y: groundY(atX: cur.x)))
                             save()
                             continue
                         }
@@ -4637,7 +4647,7 @@ final class Yard {
                     item.hide()          // minimizada o en otro escritorio: vuelve con ella
                     continue
                 } else {
-                    item.tumble(to: CGPoint(x: item.bottomCenter.x, y: groundY))
+                    item.tumble(to: CGPoint(x: item.bottomCenter.x, y: groundY(atX: item.bottomCenter.x)))
                     save()
                 }
             }
@@ -4747,7 +4757,12 @@ final class Yard {
     /// Recoloca todo en el suelo (cambio de pantallas).
     func resettle() {
         for item in items where item.attachedTo == nil {
-            item.setBottomCenter(CGPoint(x: item.bottomCenter.x, y: groundY))
+            // Si su pantalla ya no está (se ha desconectado), vuelve a la principal.
+            var x = item.bottomCenter.x
+            if !allRigs().contains(where: { x >= $0.frame.minX && x < $0.frame.maxX }), let r = groundRig {
+                x = min(max(x, r.frame.minX + 60), r.frame.maxX - 60)
+            }
+            item.setBottomCenter(CGPoint(x: x, y: groundY(atX: x)))
         }
     }
 }
@@ -5041,6 +5056,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let note = NoteController()
     private let visitors = Visitors()
     private var ground: GroundSnow?
+    /// Nieve del suelo en las demás pantallas (sin quitanieves: se queda en una capa fina).
+    private var extraGrounds: [GroundSnow] = []
     private var dockSnow: DockSnow?
     private let balls = SnowballPile()
     private var plowBusy = false
@@ -5180,6 +5197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         ground?.remove()
         ground = nil
+        extraGrounds.forEach { $0.remove() }
+        extraGrounds = []
         dockSnow?.remove()
         dockSnow = nil
         frost?.remove()
@@ -5194,10 +5213,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             yard.dock = dockSnow
             balls.attach(to: rig)
             yard.groundRig = rig
+            yard.allRigs = { [weak self] in self?.rigs ?? [] }
+            extraGrounds = rigs.filter { $0 !== rig }.map { GroundSnow(rig: $0) }
             yard.onDismiss = { [weak self] item, done in
                 guard let self else { done(); return }
-                if item.kind == .snowman { self.visitors.melt(item, in: rig, done: done) }
-                else { self.visitors.chop(item, in: rig, done: done) }
+                // El elfo va a la pantalla donde está el muñeco o el árbol, no siempre a la principal.
+                let f = item.window.frame
+                let where_ = self.rig(at: CGPoint(x: f.midX, y: f.minY + 4)) ?? rig
+                if item.kind == .snowman { self.visitors.melt(item, in: where_, done: done) }
+                else { self.visitors.chop(item, in: where_, done: done) }
             }
             yard.piles = piles
             yard.groundBaseY = { [weak self] in self?.ground?.baseY ?? 0 }
@@ -5384,6 +5408,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             g.grow(dt: gdt, snowing: snowing, rate: currentRate)
             if g.amount >= 1 { runPlow() }
         }
+        for g in extraGrounds {
+            // Sin quitanieves en las otras pantallas: la nieve se queda en una capa fina.
+            if snowing && g.amount >= 0.55 { continue }
+            g.grow(dt: gdt, snowing: snowing, rate: currentRate)
+        }
         dockSnow?.update(dt: gdt, snowing: snowing, rate: currentRate)
         frost?.update(dt: gdt, snowing: snowing, intensity: Prefs.intensity)
         icicles?.update(dt: gdt, snowing: snowing, melting: thawing ? 12 : 1)
@@ -5399,9 +5428,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
     }
 
+    /// Pantalla "de casa": la principal (la de la barra de menús y, normalmente, el Dock).
+    /// Antes era NSScreen.main, que cambia según dónde esté la ventana activa: Copito,
+    /// los regalos y las trastadas saltaban de una pantalla a otra.
     private var mainRig: ScreenRig? {
-        rigs.first { $0.screen == NSScreen.main } ?? rigs.first
+        rigs.first { $0.screen == NSScreen.screens.first } ?? rigs.first
     }
+
+    /// La pantalla en la que está un punto (o la de casa).
+    private func rig(at p: CGPoint) -> ScreenRig? {
+        rigs.first { $0.frame.contains(p) } ?? mainRig
+    }
+
+    /// Nieve del suelo de la pantalla en la que está un punto.
+    private func groundSnow(at p: CGPoint) -> GroundSnow? {
+        allGrounds.first { $0.rig.frame.contains(p) }
+    }
+    private var allGrounds: [GroundSnow] { (ground.map { [$0] } ?? []) + extraGrounds }
 
     /// El saludo personalizado, si hay; si no, el de la fecha.
     private func greeting() -> String? {
@@ -5887,11 +5930,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastMove = (now, p)
         frost?.wipe(at: p)
         if Prefs.icicles { piles.touchIcicles(at: p) }
-        guard let rig = ground?.rig, rig.frame.contains(p), dt < 0.25 else { return }
+        guard let g = groundSnow(at: p), dt < 0.25 else { return }
+        let rig = g.rig
         let v = CGVector(dx: (p.x - last.p.x) / CGFloat(dt), dy: (p.y - last.p.y) / CGFloat(dt))
         let speed = hypot(v.dx, v.dy)
         let l = rig.local(p)
-        if let g = ground, g.amount > 0.1, l.y < g.baseY + g.height(at: l.x) + 4, speed < 1600 {
+        if g.amount > 0.1, l.y < g.baseY + g.height(at: l.x) + 4, speed < 1600 {
             g.carve(atX: l.x)
         }
         if snowOn, speed > 2200, now - lastFlurry > 0.09 {
@@ -6058,7 +6102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Doble clic en la nieve del suelo (franja de abajo del escritorio, sin ventanas
     /// ni Dock encima): se planta un árbol justo ahí.
     private func plantIfOnSnow(at p: CGPoint) {
-        guard let rig = ground?.rig, rig.frame.contains(p), p.y < rig.frame.minY + 70,
+        guard let rig = groundSnow(at: p)?.rig, p.y < rig.frame.minY + 70,
               yard.trees < Yard.maxTrees, !windowCovers(p) else { return }
         if let d = dockSnow?.frame, d.insetBy(dx: -6, dy: -6).contains(p) { return }
         // Que no caiga encima de otro árbol o muñeco.
