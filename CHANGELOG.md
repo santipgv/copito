@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The Three Kings now ride by to a cheerful villancico (flute, tambourine, zambomba and camel bells) instead of the old bells loop. Original melody in the style of Spanish carols.
 
 ### Fixed
+- The snowball pile no longer floats in front of app windows on other desktops: it now sits at desktop level, like the presents.
 - With several displays: snow now settles at the bottom of every display (a thin layer on the secondary ones, where the plow doesn't go); snowmen and trees on another display rest on its own ground and the elves come to that display; you can double-click to plant trees there too.
 - Copito, the presents, the greeting and the nightly mischief stay on the main display (the one with the menu bar) instead of jumping to whichever display has the active window.
 - Ground snow, Dock snow, snowballs, presents, snowmen, trees and Copito no longer show on top of apps in full screen. Copito hides them as soon as you swipe to a full-screen space and brings them back when you return to the desktop; with several displays, only the full-screen one is cleared.

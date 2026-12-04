@@ -2673,7 +2673,9 @@ final class SnowballPile {
     func attach(to rig: ScreenRig) {
         window?.orderOut(nil)
         let frame = CGRect(origin: CGPoint(x: rig.frame.minX + 6, y: rig.frame.minY + 1), size: SnowballPile.size)
-        let w = OverlayWindow(frame: frame, level: NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1), host: view)
+        // Al nivel del escritorio (encima de los iconos, debajo de las apps), como los regalos:
+        // así no se queda flotando delante de las ventanas al cambiar de escritorio.
+        let w = OverlayWindow(frame: frame, level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1), host: view)
         w.ignoresMouseEvents = false
         window = w
         layers.forEach { $0.removeFromSuperlayer() }
