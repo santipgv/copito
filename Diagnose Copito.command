@@ -25,6 +25,8 @@ echo "== recent crash reports:" >> "$LOG"
 ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i copito | head -3 >> "$LOG"
 F=$(ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i copito | head -1)
 [ -n "$F" ] && head -80 ~/Library/Logs/DiagnosticReports/"$F" >> "$LOG"
+echo "== Copito.log (last 60 lines):" >> "$LOG"
+tail -60 ~/Library/Logs/Copito.log >> "$LOG" 2>/dev/null || echo "(none)" >> "$LOG"
 # Replace your home folder (it contains your user name) with ~ everywhere in the log.
 sed -i '' "s|$HOME|~|g" "$LOG" 2>/dev/null || true
 echo "Diagnostics saved to $(pwd)/$LOG (no personal data: you can share it)"

@@ -189,6 +189,30 @@ func dlog(_ msg: @autoclosure () -> String) {
     if debugEnabled { print("[copito] " + msg()); fflush(stdout) }
 }
 
+/// Registro pequeño en ~/Library/Logs/Copito.log para diagnosticar en Macs de otros
+/// (lo recoge "Diagnose Copito.command"). Sin datos personales; se recorta solo.
+enum DiagLog {
+    static let url = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Logs/Copito.log")
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"; return f
+    }()
+    static func note(_ msg: String) {
+        dlog(msg)
+        let line = "\(formatter.string(from: Date())) \(msg)\n"
+        let fm = FileManager.default
+        if let attrs = try? fm.attributesOfItem(atPath: url.path), (attrs[.size] as? Int ?? 0) > 200_000 {
+            try? fm.removeItem(at: url)
+        }
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+        } else {
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+}
+
 // MARK: - Energía
 
 func isOnBattery() -> Bool {
@@ -639,13 +663,24 @@ enum SpaceInfo {
         return unsafeBitCast(sym, to: CopySpaces.self)
     }()
 
+    /// Para el registro: tipo del espacio actual en cada pantalla ("Main:0", "1A2B…:4").
+    static var summary: String {
+        guard let conn = mainConnection, let copy = copySpaces else { return "sin CGS" }
+        guard let displays = copy(conn())?.takeRetainedValue() as? [[String: Any]] else { return "CGS vacío" }
+        return displays.map { d in
+            let id = (d["Display Identifier"] as? String ?? "?").prefix(8)
+            let type = (d["Current Space"] as? [String: Any])?["type"].map { "\($0)" } ?? "?"
+            return "\(id):\(type)"
+        }.joined(separator: " ")
+    }
+
     static func fullscreenDisplays() -> Set<CGDirectDisplayID>? {
         guard let conn = mainConnection, let copy = copySpaces,
               let displays = copy(conn())?.takeRetainedValue() as? [[String: Any]] else { return nil }
         var result: Set<CGDirectDisplayID> = []
         for d in displays {
             guard let current = d["Current Space"] as? [String: Any],
-                  (current["type"] as? Int) == 4 else { continue }
+                  (current["type"] as? NSNumber)?.intValue == 4 else { continue }
             let id = d["Display Identifier"] as? String ?? ""
             for screen in NSScreen.screens where id == "Main" || id == screen.uuidString {
                 result.insert(screen.displayID)
@@ -5121,7 +5156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.registerDefaults()
-        dlog("Copito \(AppVersion.full)")
+        DiagLog.note("arranca Copito \(AppVersion.full), \(NSScreen.screens.count) pantalla(s), espacios=[\(SpaceInfo.summary)]")
         let updated = AppVersion.checkUpdated()
         NSApp.setActivationPolicy(.accessory)   // sin icono en el Dock
         setupStatusItem()
@@ -5288,7 +5323,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// si esa función no existe, se mira si una ventana ocupa la pantalla entera
     /// (o todo menos la franja de la muesca, en los Mac que la tienen).
     private func detectFullscreen() -> Set<CGDirectDisplayID> {
-        if let spaces = SpaceInfo.fullscreenDisplays() { return spaces }
+        // Las dos formas a la vez: si una falla en alguna versión de macOS, la otra lo cubre.
+        var result = SpaceInfo.fullscreenDisplays() ?? []
+        result.formUnion(fullscreenByWindows())
+        return result
+    }
+
+    private func fullscreenByWindows() -> Set<CGDirectDisplayID> {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
               let primary = NSScreen.screens.first else { return [] }
         let me = Int(ProcessInfo.processInfo.processIdentifier)
@@ -5314,6 +5355,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return result
     }
 
+    @objc private func activeSpaceChanged() {
+        spaceChanged()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self else { return }
+            DiagLog.note("cambio de escritorio: espacios=[\(SpaceInfo.summary)] ventanas=\(self.fullscreenByWindows().count) escondido=\(self.groundFullscreen)")
+        }
+    }
+
     /// Al cambiar de escritorio (o de app): esconder lo que no pinta nada en un espacio a pantalla completa.
     @objc private func spaceChanged() {
         updateFullscreen()
@@ -5324,7 +5373,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateFullscreen() {
         let now = detectFullscreen()
         guard now != fullscreenDisplays else { return }
-        dlog("pantalla completa en \(now.count) pantalla(s)")
+        let home = yard.groundRig?.screen.displayID ?? 0
+        DiagLog.note("pantalla completa: \(now.count) de \(NSScreen.screens.count) pantallas, casa=\(now.contains(home)) espacios=[\(SpaceInfo.summary)] ventanas=\(fullscreenByWindows().count)")
         fullscreenDisplays = now
         applyVisibility()
         refresh()
@@ -6230,7 +6280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         nc.addObserver(self, selector: #selector(stateChanged), name: powerChangedNotification, object: nil)
 
         let ws = NSWorkspace.shared.notificationCenter
-        ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        ws.addObserver(self, selector: #selector(activeSpaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         ws.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.didActivateApplicationNotification, object: nil)
         ws.addObserver(self, selector: #selector(screensSlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
         ws.addObserver(self, selector: #selector(screensWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
@@ -6307,6 +6357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if seasonAsleep { status = L("duerme hasta el 1 de diciembre", "asleep until December 1") }
         else if workPaused { status = L("en pausa por una llamada", "paused for a call") }
         else if powerPaused { status = L("en pausa: batería baja", "paused: low battery") }
+        else if groundFullscreen { status = L("en pausa: pantalla completa", "paused: full screen") }
         else if coverPaused { status = L("en pausa: escritorio tapado", "paused: desktop covered") }
         else { status = Prefs.enabled ? L("nevando", "snowing") : L("sin nieve", "no snow") }
 
